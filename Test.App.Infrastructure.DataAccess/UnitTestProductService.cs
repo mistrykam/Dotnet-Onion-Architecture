@@ -15,8 +15,6 @@ namespace App.Tests.Infrastructure.DataAccess
 {
     public class UnitTestProductService
     {
-        private static string _connectionString;
-
         [Fact]
         public async Task Test_GetCategoriesAndProducts()
         {
@@ -24,10 +22,12 @@ namespace App.Tests.Infrastructure.DataAccess
             Mock<ILogger<ProductService>> mock = new Mock<ILogger<ProductService>>();
             ILogger<ProductService> logger = mock.Object;
 
-            DbContextOptions options = GetConnectionDetails();
+            DbContextOptions<AppDataContext> options = GetConnectionDetails();
 
-            using (CatalogueUnitOfWork catalogueUnitOfWork = new CatalogueUnitOfWork(new AppDataContext(options)))
+            using (var context = new AppDataContext(options))
+            using (CatalogueUnitOfWork catalogueUnitOfWork = new CatalogueUnitOfWork(context))
             {
+                context.Database.EnsureCreated();
                 IProductService productService = new ProductService(logger, catalogueUnitOfWork);
 
                 var categories = await productService.GetCategoriesAsync();
@@ -51,10 +51,12 @@ namespace App.Tests.Infrastructure.DataAccess
             Mock<ILogger<ProductService>> mock = new Mock<ILogger<ProductService>>();
             ILogger<ProductService> logger = mock.Object;
 
-            DbContextOptions options = GetConnectionDetails();
+            DbContextOptions<AppDataContext> options = GetConnectionDetails();
 
-            using (CatalogueUnitOfWork catalogueUnitOfWork = new CatalogueUnitOfWork(new AppDataContext(options)))
+            using (var context = new AppDataContext(options))
+            using (CatalogueUnitOfWork catalogueUnitOfWork = new CatalogueUnitOfWork(context))
             {
+                context.Database.EnsureCreated();
                 IProductService productService = new ProductService(logger, catalogueUnitOfWork);
 
                 Category category = await productService.AddCategory($"New Category {DateTime.Now.Ticks}");
@@ -64,21 +66,9 @@ namespace App.Tests.Infrastructure.DataAccess
             }
         }
 
-        private static DbContextOptions GetConnectionDetails()
-        {
-            var configBuilder = new ConfigurationBuilder();
-
-            configBuilder.AddJsonFile("appsettings.json", optional: false);
-
-            var configuration = configBuilder.Build();
-
-            _connectionString = configuration.GetConnectionString("DefaultConnection");
-
-            DbContextOptionsBuilder optionsBuilder = new DbContextOptionsBuilder();
-
-            optionsBuilder.UseSqlServer(_connectionString);
-
-            return optionsBuilder.Options;
-        }
+        private static DbContextOptions<AppDataContext> GetConnectionDetails() =>
+            new DbContextOptionsBuilder<AppDataContext>()
+                .UseInMemoryDatabase($"UnitTestProductService-{Guid.NewGuid()}")
+                .Options;
     }
 }

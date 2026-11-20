@@ -1,48 +1,69 @@
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
+using App.Core.Application;
+using App.Core.Domain.Entities;
+using App.Core.Domain.Interfaces;
+using App.Infrastructure.DataAccess;
+using App.Infrastructure.DataAccess.DataContext;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Serilog;
 using System;
-using System.IO;
 
-namespace App.Client.WebUI
+var builder = WebApplication.CreateBuilder(args);
+
+Log.Logger = new LoggerConfiguration()
+    .ReadFrom.Configuration(builder.Configuration)
+    .CreateLogger();
+
+builder.Host.UseSerilog();
+
+var appSettings = new AppSettings();
+builder.Configuration.Bind("FileUpload", appSettings.FileUpload);
+builder.Services.AddSingleton(appSettings);
+
+builder.Services.AddDbContext<AppDataContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services.AddDefaultIdentity<IdentityUser>(options =>
+        options.SignIn.RequireConfirmedAccount = false)
+    .AddEntityFrameworkStores<AppDataContext>();
+
+builder.Services.AddTransient<ICatalogueUnitOfWork, CatalogueUnitOfWork>();
+builder.Services.AddTransient<IProductService, ProductService>();
+builder.Services.AddTransient<IFileService, FileService>();
+
+builder.Services.AddDatabaseDeveloperPageExceptionFilter();
+builder.Services.AddRazorPages();
+
+try
 {
-    public class Program
+    Log.Information("Starting up");
+
+    var app = builder.Build();
+
+    if (app.Environment.IsDevelopment())
     {
-        public static void Main(string[] args)
-        {
-            var configuration = new ConfigurationBuilder()
-                                   .SetBasePath(Directory.GetCurrentDirectory())
-                                   .AddJsonFile("appsettings.json")
-                                   .AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production"}.json", true)
-                                   .Build();
-
-            // setup serilog
-            Log.Logger = new LoggerConfiguration()
-                            .ReadFrom.Configuration(configuration)
-                            .CreateLogger();
-
-            try
-            {
-                Log.Information("Starting up");
-                CreateHostBuilder(args).Build().Run();
-            }
-            catch (Exception ex)
-            {
-                Log.Fatal(ex, "Application start-up failed");
-            }
-            finally
-            {
-                Log.CloseAndFlush();
-            }
-        }
-
-        public static IHostBuilder CreateHostBuilder(string[] args) =>
-            Host.CreateDefaultBuilder(args)
-                .UseSerilog() // add Serilog
-                .ConfigureWebHostDefaults(webBuilder =>
-                {
-                    webBuilder.UseStartup<Startup>();
-                });
+        app.UseDeveloperExceptionPage();
     }
+    else
+    {
+        app.UseExceptionHandler("/Error");
+        app.UseHsts();
+    }
+
+    app.UseHttpsRedirection();
+    app.UseStaticFiles();
+    app.UseRouting();
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.MapRazorPages();
+
+    app.Run();
+}
+catch (Exception ex)
+{
+    Log.Fatal(ex, "Application start-up failed");
+}
+finally
+{
+    Log.CloseAndFlush();
 }

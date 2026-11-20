@@ -56,7 +56,8 @@ namespace App.Tests.Infrastructure.DataAccess
                     .AddTransient<App>()
                     .AddTransient<ICatalogueUnitOfWork, CatalogueUnitOfWork>()
                     .AddTransient<IProductService, ProductService>()
-                    .AddDbContext<AppDataContext>((options => options.UseSqlServer(configuration.GetConnectionString("DefaultConnection"))));
+                    .AddDbContext<AppDataContext>(options =>
+                        options.UseInMemoryDatabase($"UnitTestDIServices-{System.Guid.NewGuid()}"));
         }
 
         [Fact]
@@ -73,7 +74,12 @@ namespace App.Tests.Infrastructure.DataAccess
             var serviceProvider = services.BuildServiceProvider();
 
             // entry to run app
-            await serviceProvider.GetService<App>().Start();
+            using (var scope = serviceProvider.CreateScope())
+            {
+                var context = scope.ServiceProvider.GetRequiredService<AppDataContext>();
+                context.Database.EnsureCreated();
+                await scope.ServiceProvider.GetRequiredService<App>().Start();
+            }
         }
     }
 }
